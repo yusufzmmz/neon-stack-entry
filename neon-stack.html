@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>NEON STACK</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #050510;
+    font-family: 'Segoe UI', system-ui, -apple-system, Arial, sans-serif;
+    touch-action: none; user-select: none; -webkit-user-select: none;
+  }
+  #game { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+  #flash {
+    position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(circle at 50% 35%, rgba(255,255,255,.9), rgba(255,255,255,0) 70%);
+    opacity: 0; z-index: 5;
+  }
+  #hud {
+    position: absolute; top: 0; left: 0; right: 0; z-index: 10;
+    display: flex; flex-direction: column; align-items: center;
+    padding-top: max(18px, env(safe-area-inset-top));
+    pointer-events: none; text-align: center;
+  }
+  #score {
+    font-size: clamp(56px, 16vw, 96px); font-weight: 800; line-height: 1;
+    color: #fff;
+    text-shadow: 0 0 12px currentColor, 0 0 42px currentColor;
+    letter-spacing: 2px;
+  }
+  #best {
+    margin-top: 6px; font-size: clamp(14px, 3.6vw, 19px); font-weight: 700;
+    letter-spacing: 3px; color: rgba(255,255,255,.75);
+    text-shadow: 0 0 10px rgba(255,255,255,.5);
+  }
+  #combo {
+    margin-top: 10px; font-size: clamp(20px, 6vw, 32px); font-weight: 800;
+    letter-spacing: 2px; color: #ffe14d;
+    text-shadow: 0 0 14px #ffb300, 0 0 38px #ff8800;
+    opacity: 0; transform: scale(.8); transition: opacity .15s, transform .15s;
+  }
+  #combo.show { opacity: 1; transform: scale(1); }
+  #combo .n { font-size: 1.35em; }
+  #toast {
+    position: absolute; left: 0; right: 0; top: 34%; z-index: 10;
+    text-align: center; pointer-events: none;
+    font-size: clamp(26px, 8vw, 44px); font-weight: 800; letter-spacing: 3px;
+    color: #fff; text-shadow: 0 0 18px currentColor, 0 0 48px currentColor;
+    opacity: 0; transition: opacity .2s;
+  }
+  .panel {
+    position: absolute; inset: 0; z-index: 20;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 24px; cursor: pointer;
+    background: radial-gradient(ellipse at 50% 40%, rgba(10,10,40,.55), rgba(3,3,12,.88));
+  }
+  .panel h1 {
+    font-size: clamp(44px, 13vw, 76px); font-weight: 900; letter-spacing: 4px;
+    color: #fff;
+    text-shadow: 0 0 14px #00f0ff, 0 0 44px #00f0ff, 0 0 90px #7b2fff;
+    animation: pulse 1.6s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.045); } }
+  .panel .sub {
+    margin-top: 10px; font-size: clamp(15px, 4.4vw, 21px); font-weight: 600;
+    letter-spacing: 2px; color: rgba(255,255,255,.85);
+  }
+  .panel .hint {
+    margin-top: 34px; font-size: clamp(16px, 4.6vw, 22px); font-weight: 800;
+    letter-spacing: 2px; color: #ffe14d;
+    text-shadow: 0 0 16px #ffb300;
+    animation: blink 1.1s steps(2) infinite;
+  }
+  @keyframes blink { 50% { opacity: .25; } }
+  .panel .keys { margin-top: 18px; font-size: clamp(13px, 3.6vw, 16px); color: rgba(255,255,255,.6); letter-spacing: 1px; }
+  #overPanel { display: none; }
+  #overPanel .go {
+    font-size: clamp(38px, 11vw, 64px); font-weight: 900; letter-spacing: 3px; color: #ff4d6d;
+    text-shadow: 0 0 16px #ff4d6d, 0 0 52px #ff0033;
+  }
+  #overPanel .final {
+    margin-top: 16px; font-size: clamp(20px, 6vw, 30px); font-weight: 800; color: #fff;
+    text-shadow: 0 0 14px rgba(255,255,255,.7); line-height: 1.5;
+  }
+  #overPanel .final b { color: #00f0ff; text-shadow: 0 0 14px #00f0ff; }
+  #overPanel .newbest {
+    margin-top: 10px; font-size: clamp(17px, 5vw, 24px); font-weight: 800; color: #ffe14d;
+    text-shadow: 0 0 16px #ffb300; display: none;
+  }
+  #startPanel .logo-sub { color: #00f0ff; text-shadow: 0 0 16px #00f0ff; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="flash"></div>
+<div id="hud">
+  <div id="score">0</div>
+  <div id="best">BEST&nbsp; 0</div>
+  <div id="combo">PERFECT <span class="n">×2</span></div>
+</div>
+<div id="toast"></div>
+
+<div class="panel" id="startPanel">
+  <h1>NEON<br>STACK</h1>
+  <div class="sub logo-sub">ONE TAP &middot; ONE TOWER &middot; HOW HIGH CAN YOU GO?</div>
+  <div class="hint">TAP TO START</div>
+  <div class="keys">CLICK &middot; TAP &middot; SPACEBAR — drop the block<br>Land it PERFECT 3× in a row for a WIDE bonus block</div>
+</div>
+
+<div class="panel" id="overPanel">
+  <div class="go">GAME OVER</div>
+  <div class="final">HEIGHT&nbsp; <b id="finalScore">0</b><br>BEST&nbsp; <b id="finalBest">0</b></div>
+  <div class="newbest" id="newBest">★ NEW BEST! ★</div>
+  <div class="hint">TAP TO RETRY</div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var canvas = document.getElementById('game');
+  var ctx = canvas.getContext('2d');
+  var scoreEl = document.getElementById('score');
+  var bestEl = document.getElementById('best');
+  var comboEl = document.getElementById('combo');
+  var toastEl = document.getElementById('toast');
+  var flashEl = document.getElementById('flash');
+  var startPanel = document.getElementById('startPanel');
+  var overPanel = document.getElementById('overPanel');
+  var finalScoreEl = document.getElementById('finalScore');
+  var finalBestEl = document.getElementById('finalBest');
+  var newBestEl = document.getElementById('newBest');
+
+  var W = 0, H = 0, DPR = 1;
+  var BLOCK_H = 28;
+  var BASE_W = 200;
+  var PERFECT_TOL = 7;      // px — landing inside this counts as perfect
+  var state = 'ready';      // ready | playing | falling | over
+  var tower = [];           // {x, w, hue} — x = left edge, world level = index
+  var moving = null;        // {x, y(level), w, dir, speed, hue}
+  var pieces = [];          // sliced-off falling chunks {x,y,w,vx,vy,rot,vr,hue}
+  var score = 0, best = 0, combo = 0, widenNext = false;
+  var camY = 0;             // smoothed camera offset (world px)
+  var flash = 0;            // 0..1 screen-flash strength
+  var toastTimer = null;
+  var audioCtx = null;
+  var lastT = 0;
+  var hueBase = 190;
+
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = Math.floor(W * DPR);
+    canvas.height = Math.floor(H * DPR);
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    BASE_W = Math.min(220, W * 0.62);
+    BLOCK_H = Math.max(24, Math.min(32, H * 0.038));
+  }
+  window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', function () { setTimeout(resize, 120); });
+  resize();
+
+  // ---------- audio ----------
+  function ac() {
+    if (!audioCtx) {
+      try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { audioCtx = null; }
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    return audioCtx;
+  }
+  function tone(freq, dur, type, vol, delay) {
+    var c = ac(); if (!c) return;
+    var t0 = c.currentTime + (delay || 0);
+    var o = c.createOscillator(), g = c.createGain();
+    o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t0);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol || 0.18, t0 + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(c.destination);
+    o.start(t0); o.stop(t0 + dur + 0.05);
+  }
+  function chime() {
+    // Rising chime — pitch climbs with the combo.
+    var base = 620 * Math.pow(1.059463, Math.min(combo, 12));
+    tone(base, 0.34, 'sine', 0.22, 0);
+    tone(base * 1.5, 0.42, 'sine', 0.14, 0.05);
+    tone(base * 2, 0.5, 'triangle', 0.08, 0.1);
+  }
+  function thud() { tone(140, 0.12, 'triangle', 0.16, 0); tone(90, 0.16, 'sine', 0.14, 0); }
+  function gameOverSound() {
+    tone(392, 0.3, 'sawtooth', 0.08, 0);
+    tone(311, 0.3, 'sawtooth', 0.08, 0.18);
+    tone(233, 0.55, 'sawtooth', 0.08, 0.36);
+  }
+
+  // ---------- helpers ----------
+  function hueFor(level) { return (hueBase + level * 7) % 360; }
+  function showToast(text, color) {
+    toastEl.textContent = text;
+    toastEl.style.color = color || '#fff';
+    toastEl.style.opacity = '1';
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.style.opacity = '0'; }, 900);
+  }
+  function updateHUD() {
+    scoreEl.textContent = score;
+    bestEl.innerHTML = 'BEST&nbsp; ' + best;
+    scoreEl.style.color = 'hsl(' + hueFor(score) + ', 100%, 88%)';
+    if (combo >= 2) {
+      comboEl.innerHTML = 'PERFECT <span class="n">&times;' + combo + '</span>';
+      comboEl.classList.add('show');
+    } else {
+      comboEl.classList.remove('show');
+    }
+  }
+
+  function resetTower() {
+    tower = [{ x: (W - BASE_W) / 2, w: BASE_W, hue: hueFor(0) }];
+    pieces = [];
+    score = 0; combo = 0; widenNext = false; camY = 0; flash = 0;
+    updateHUD();
+  }
+
+  function spawnMoving() {
+    var prev = tower[tower.length - 1];
+    var w = prev.w;
+    if (widenNext) { w = Math.min(prev.w + 34, BASE_W + 34); widenNext = false; showToast('WIDE BONUS!', '#ffe14d'); }
+    var speed = 150 + score * 14;             // slides faster every level
+    speed = Math.min(speed, 560);
+    var fromLeft = (tower.length % 2 === 0);
+    moving = {
+      x: fromLeft ? -w - 10 : W + 10,
+      w: w,
+      dir: fromLeft ? 1 : -1,
+      speed: speed,
+      hue: hueFor(tower.length)
+    };
+  }
+
+  function startGame() {
+    ac();
+    resetTower();
+    state = 'playing';
+    startPanel.style.display = 'none';
+    overPanel.style.display = 'none';
+    spawnMoving();
+  }
+
+  function drop() {
+    if (state === 'ready') { startGame(); return; }
+    if (state === 'over') { startGame(); return; }
+    if (state !== 'playing' || !moving) return;
+    var prev = tower[tower.length - 1];
+    var m = moving;
+    var dx = m.x - prev.x;
+    var overlapL = Math.max(m.x, prev.x);
+    var overlapR = Math.min(m.x + m.w, prev.x + prev.w);
+    var overlap = overlapR - overlapL;
+
+    if (overlap <= 0) {
+      // Missed the tower completely — block tumbles into the dark.
+      pieces.push({ x: m.x, y: tower.length, w: m.w, vx: m.dir * 120, vy: -40, rot: 0, vr: m.dir * 0.09, hue: m.hue });
+      moving = null;
+      state = 'falling';
+      combo = 0; updateHUD();
+      gameOverSound();
+      setTimeout(showGameOver, 950);
+      return;
+    }
+
+    var isPerfect = Math.abs(dx) <= PERFECT_TOL;
+    if (isPerfect) {
+      combo++;
+      tower.push({ x: prev.x, w: prev.w, hue: m.hue });
+      score = tower.length - 1;
+      if (score > best) best = score;
+      flash = 1;
+      chime();
+      if (combo >= 2) showToast(combo >= 3 ? 'PERFECT ×' + combo + '!' : 'PERFECT!', '#ffe14d');
+      if (combo > 0 && combo % 3 === 0) widenNext = true;
+    } else {
+      combo = 0;
+      // Slice off the overhang; it tumbles away with a little physics.
+      var cutW = m.w - overlap;
+      var cutX = dx > 0 ? overlapR : m.x;
+      pieces.push({ x: cutX, y: tower.length, w: cutW, vx: (dx > 0 ? 1 : -1) * (90 + Math.random() * 60), vy: -30, rot: 0, vr: (dx > 0 ? 1 : -1) * 0.06, hue: m.hue });
+      tower.push({ x: overlapL, w: overlap, hue: m.hue });
+      score = tower.length - 1;
+      if (score > best) best = score;
+      thud();
+    }
+    updateHUD();
+    spawnMoving();
+  }
+
+  function showGameOver() {
+    state = 'over';
+    finalScoreEl.textContent = score;
+    finalBestEl.textContent = best;
+    newBestEl.style.display = (score > 0 && score >= best) ? 'block' : 'none';
+    overPanel.style.display = 'flex';
+  }
+
+  // ---------- input ----------
+  function onPress(e) {
+    if (e) { e.preventDefault(); }
+    ac();
+    drop();
+  }
+  canvas.addEventListener('pointerdown', onPress);
+  startPanel.addEventListener('pointerdown', onPress);
+  overPanel.addEventListener('pointerdown', function (e) {
+    // Only retry once the panel is actually shown (ignore the falling beat).
+    if (state === 'over') onPress(e);
+  });
+  window.addEventListener('keydown', function (e) {
+    if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); onPress(); }
+  });
+  document.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
+  document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  // ---------- render ----------
+  function screenY(level) {
+    // World level -> screen y (top edge of the block).
+    return H - 120 - level * BLOCK_H + camY;
+  }
+  function drawBlock(x, level, w, hue, alpha, rot) {
+    var y = screenY(level);
+    ctx.save();
+    ctx.globalAlpha = (alpha == null ? 1 : alpha);
+    if (rot) { ctx.translate(x + w / 2, y + BLOCK_H / 2); ctx.rotate(rot); ctx.translate(-w / 2, -BLOCK_H / 2); x = 0; y = 0; }
+    var g = ctx.createLinearGradient(x, y, x + w, y);
+    g.addColorStop(0, 'hsl(' + hue + ', 100%, 55%)');
+    g.addColorStop(0.5, 'hsl(' + ((hue + 30) % 360) + ', 100%, 68%)');
+    g.addColorStop(1, 'hsl(' + ((hue + 60) % 360) + ', 100%, 50%)');
+    ctx.shadowColor = 'hsl(' + hue + ', 100%, 60%)';
+    ctx.shadowBlur = 22;
+    ctx.fillStyle = g;
+    roundRect(x, y, w, BLOCK_H, 6);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = 'rgba(255,255,255,.35)';
+    roundRect(x + 3, y + 3, w - 6, 7, 4);
+    ctx.fill();
+    ctx.restore();
+  }
+  function roundRect(x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function frame(t) {
+    requestAnimationFrame(frame);
+    var dt = lastT ? Math.min((t - lastT) / 1000, 0.05) : 0.016;
+    lastT = t;
+
+    // Background: dark gradient whose hue drifts slowly as you climb.
+    hueBase = (190 + score * 5 + t * 0.004) % 360;
+    var bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, 'hsl(' + ((hueBase + 40) % 360) + ', 70%, 10%)');
+    bg.addColorStop(0.6, 'hsl(' + hueBase + ', 80%, 6%)');
+    bg.addColorStop(1, '#030308');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Faint stars.
+    ctx.fillStyle = 'rgba(255,255,255,.5)';
+    for (var s = 0; s < 40; s++) {
+      var sx = (s * 137.5 + 31) % W;
+      var sy = (s * 89.3 + 17) % H;
+      var tw = 0.25 + 0.25 * Math.sin(t * 0.002 + s);
+      ctx.globalAlpha = Math.max(0.08, tw);
+      ctx.fillRect(sx, sy, 2, 2);
+    }
+    ctx.globalAlpha = 1;
+
+    // Camera glides so the top of the tower sits near the upper third.
+    var topLevel = tower.length - 1 + (moving ? 1 : 0);
+    var targetCam = Math.max(0, topLevel * BLOCK_H - (H * 0.65 - 120));
+    camY += (targetCam - camY) * Math.min(1, dt * 4);
+
+    // Moving block slides back and forth.
+    if (state === 'playing' && moving) {
+      moving.x += moving.dir * moving.speed * dt;
+      if (moving.x + moving.w >= W + 4) { moving.x = W + 4 - moving.w; moving.dir = -1; }
+      if (moving.x <= -4) { moving.x = -4; moving.dir = 1; }
+    }
+
+    // Tower.
+    for (var i = 0; i < tower.length; i++) {
+      var b = tower[i];
+      if (screenY(i) > H + 60 || screenY(i) < -80) continue;
+      drawBlock(b.x, i, b.w, b.hue);
+    }
+    // Moving block (with a soft guide glow above the tower).
+    if (moving && (state === 'playing' || state === 'ready')) {
+      var guideHue = moving.hue;
+      ctx.save();
+      ctx.globalAlpha = 0.10;
+      ctx.fillStyle = 'hsl(' + guideHue + ', 100%, 60%)';
+      ctx.fillRect(moving.x, screenY(tower.length), moving.w, H - screenY(tower.length));
+      ctx.restore();
+      drawBlock(moving.x, tower.length, moving.w, moving.hue);
+    }
+    // Falling sliced-off pieces — little physics tumble.
+    for (var p = pieces.length - 1; p >= 0; p--) {
+      var pc = pieces[p];
+      pc.vy += 900 * dt;
+      pc.x += pc.vx * dt;
+      pc.y += (pc.vy * dt) / BLOCK_H;
+      pc.rot += pc.vr * dt * 10;
+      var alpha = pc.y * BLOCK_H > H + 120 ? 0 : 1;
+      if (pc.y * BLOCK_H > H + 160) { pieces.splice(p, 1); continue; }
+      drawBlock(pc.x, pc.y, pc.w, pc.hue, alpha, pc.rot);
+    }
+
+    // Perfect flash decays.
+    if (flash > 0) {
+      flash = Math.max(0, flash - dt * 2.2);
+      flashEl.style.opacity = String(flash * 0.85);
+    } else {
+      flashEl.style.opacity = '0';
+    }
+  }
+
+  resetTower();
+  updateHUD();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
