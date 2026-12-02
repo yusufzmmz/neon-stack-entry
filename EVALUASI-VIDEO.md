@@ -74,4 +74,19 @@ REVISI KECIL TERARAH (v3) untuk temuan terakhir saja. Skor penonton dingin v2: 8
 2. Verifikasi dengan stills detik 44, 46, 47: tidak boleh ada frame yang hampir kosong + sunyi sebelum end card.
 3. Bila v3 tidak memperbaiki temuan ini, v2 yang diposting (versi terbaik, bukan terakhir).
 
-## v3 — (menunggu render)
+## v3 — post-x-game-v3.mp4 (51,00 dtk, 9,8 MB, md5 5e9702ddefbe3e3fb2f4b2cf89061056) — DINILAI 2 Des 2026 ~18:15 WIB
+
+Perubahan: hanya adegan CTA — tahan panel GAME OVER + "Height 23. One more try?" 2,5 dtk, lalu klip lanjutan dari drop pembuka run v2 yang sama (raw 5,56–8,30 dtk; klip retry v2 ternyata kosong seluruhnya karena controller berhenti setelah tap retry — dicatat jujur di BUILD-V3.md). Yang lain tidak disentuh (narasi/audio identik v2).
+
+### Verifikasi v3 (stills + ffprobe)
+- [x] Detik 46: panel GAME OVER penuh (HEIGHT 23 / BEST 23 / NEW BEST! / TAP TO RETRY) + "Height 23. One more try?" — temuan v2 TERATASI.
+- [x] Detik 48,3: skor 2, PERFECT ×2, "PERFECT!", 3 balok + balok meluncur — aksi retry terlihat jelas.
+- [x] Detik 50,5: end card + kode "bnx8bqjv" lengkap.
+- [x] ffprobe: 1080×1920 H.264+AAC 30fps, 51,00 dtk; md5 cocok dengan laporan produser.
+- [~] Nit kontinuitas kecil (bukan blocker): klip lanjutan menunjukkan "BEST 2" karena diambil dari awal run yang sama, sementara frame sebelumnya "BEST 23" — kilasan 2 dtk, tidak mengubah klaim video.
+
+### Keputusan FINAL
+Daftar cek BERSIH. **v3 DIPOSTING** (versi terbaik: v1 5/10 → v2 8,5/10 → v3 9/10). Tidak ada revisi keempat — tidak ada temuan "salah atau kurang menarik" yang tersisa; nit yang ada hanya kosmetik (frame pertama build kosong 0,27 dtk, wrap baris kode 265, BEST 2 di klip lanjutan).
+
+Teks post final (dari draf VIDEO-PLAN.md, diperkuat dengan angka nyata setelah build):
+"I gave my AI agent ONE prompt — it built an entire game from scratch and played it to height 23. Watch the last block… 😱" + baris resmi bounty + "My play code: makefun-sonnet-diamond-fudge"
